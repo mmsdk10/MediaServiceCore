@@ -86,7 +86,7 @@ internal open class SearchService2 {
             )
         val searchTags = RetrofitHelper.get<SearchTags?>(wrapper)
 
-        if (searchTags != null && searchTags.searchTags != null) {
+        if (searchTags?.searchTags != null) {
             return searchTags.searchTags
         }
 

@@ -35,7 +35,9 @@ import io.reactivex.ObservableEmitter;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 class YouTubeContentService implements ContentService {
     private static final String TAG = YouTubeContentService.class.getSimpleName();
@@ -100,6 +102,35 @@ class YouTubeContentService implements ContentService {
         checkSigned();
 
         MediaGroup subscriptions = getBrowseService2().getSubscriptions();
+        Log.d(TAG, "Subscriptions feed: group=" + (subscriptions != null)
+                + ", items=" + (subscriptions != null && subscriptions.getMediaItems() != null
+                ? subscriptions.getMediaItems().size() : -1));
+
+        // The TV subscriptions endpoint can return videos without any upload date.
+        // New uploads needs an absolute date to apply the seven-day filter, so use RSS
+        // as a date-bearing fallback while retaining the normal feed as a fallback.
+        if (subscriptions != null && subscriptions.getMediaItems() != null
+                && !hasUploadDates(subscriptions.getMediaItems())) {
+            Set<String> channelIds = new HashSet<>();
+            for (MediaItem item : subscriptions.getMediaItems()) {
+                if (item != null && item.getChannelId() != null) {
+                    channelIds.add(item.getChannelId());
+                }
+            }
+
+            if (!channelIds.isEmpty()) {
+                MediaGroup rssSubscriptions = getRssFeed(channelIds.toArray(new String[0]));
+                Log.d(TAG, "Subscriptions RSS fallback: channels=" + channelIds.size()
+                        + ", items=" + (rssSubscriptions != null && rssSubscriptions.getMediaItems() != null
+                        ? rssSubscriptions.getMediaItems().size() : -1));
+                if (rssSubscriptions != null && rssSubscriptions.getMediaItems() != null
+                        && !rssSubscriptions.getMediaItems().isEmpty()) {
+                    subscriptions = rssSubscriptions;
+                }
+            } else {
+                Log.d(TAG, "Subscriptions RSS fallback: no channel ids available");
+            }
+        }
 
         // TEMP fix. Subs not fully populated.
         //if (subscriptions != null && subscriptions.getMediaItems() != null && subscriptions.getMediaItems().size() <= 5) {
@@ -113,6 +144,16 @@ class YouTubeContentService implements ContentService {
         //}
 
         return subscriptions;
+    }
+
+    private static boolean hasUploadDates(List<MediaItem> items) {
+        for (MediaItem item : items) {
+            if (item != null && (item.getPublishedDate() > 0
+                    || (item.getProductionDate() != null && !item.getProductionDate().isEmpty()))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
